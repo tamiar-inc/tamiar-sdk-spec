@@ -1,0 +1,13 @@
+{
+  "name": "tamiar-sdk-spec",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "redocly lint openapi.yaml",
+    "fmt": "oxfmt"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^2.86.0",
+    "oxfmt": "^0.81.0"
+  }
+}

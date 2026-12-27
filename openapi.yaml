@@ -1,0 +1,227 @@
+openapi: 3.1.0
+info:
+  title: Tamiar SDK API
+  version: 0.1.0
+  description: The API that Tamiar SDKs call. Behavior and rules are in README.md.
+servers:
+  - url: https://sdk.tamiar.com
+security:
+  - publishableKey: []
+paths:
+  /v1/assignments:
+    post:
+      operationId: getAssignments
+      summary: A unit's variants, evaluated by the API
+      parameters:
+        - $ref: '#/components/parameters/Sdk'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unitId]
+              properties:
+                unitId:
+                  $ref: '#/components/schemas/UnitId'
+      responses:
+        '200':
+          description: Only the experiments that assign the unit a variant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assignments]
+                properties:
+                  assignments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Assignment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Retry'
+        '503':
+          $ref: '#/components/responses/Retry'
+  /v1/events:
+    post:
+      operationId: sendEvents
+      summary: Exposure and track events, in batches
+      parameters:
+        - $ref: '#/components/parameters/Sdk'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    $ref: '#/components/schemas/Event'
+      responses:
+        '202':
+          description: Accepted, except the events listed in rejected. Rejected events must not be retried.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rejected]
+                properties:
+                  rejected:
+                    type: array
+                    items:
+                      type: object
+                      required: [index, error]
+                      properties:
+                        index:
+                          type: integer
+                          minimum: 0
+                          description: Position in the request's events.
+                        error:
+                          $ref: '#/components/schemas/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Retry'
+        '503':
+          $ref: '#/components/responses/Retry'
+components:
+  securitySchemes:
+    publishableKey:
+      type: http
+      scheme: bearer
+      description: Publishable key (`tamiar-pk-...`); public, may ship in apps and web pages.
+  parameters:
+    Sdk:
+      name: X-Tamiar-SDK
+      in: header
+      required: true
+      description: The calling SDK as `<package>/<version>`, e.g. `tamiar-swift/0.1.0`.
+      schema:
+        type: string
+        pattern: '^[a-z0-9@/._-]+/[0-9A-Za-z.+-]+$'
+  responses:
+    Error:
+      description: Not retryable; see README.md#http.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Retry:
+      description: Retryable; see README.md#http.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+            minimum: 0
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Key:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+    UnitId:
+      type: string
+      minLength: 1
+      description: 1–256 UTF-8 bytes, compared byte for byte; see README.md#units.
+    Assignment:
+      type: object
+      required: [experiment, variant]
+      properties:
+        experiment:
+          $ref: '#/components/schemas/Key'
+        variant:
+          $ref: '#/components/schemas/Key'
+    Event:
+      oneOf:
+        - $ref: '#/components/schemas/ExposureEvent'
+        - $ref: '#/components/schemas/TrackEvent'
+      discriminator:
+        propertyName: type
+        mapping:
+          exposure: '#/components/schemas/ExposureEvent'
+          track: '#/components/schemas/TrackEvent'
+    EventBase:
+      type: object
+      required: [id, type, unitId, timestamp]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: RFC 9562 UUID (version 4 or 7), unique per event. The API deduplicates within a project and type by ID and timestamp (at stored microsecond precision). Retries must preserve ID, timestamp, and type.
+        type:
+          type: string
+        unitId:
+          $ref: '#/components/schemas/UnitId'
+        timestamp:
+          type: string
+          format: date-time
+          description: When the event happened, by the device clock (RFC 3339, UTC).
+    ExposureEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, experiment, variant]
+          properties:
+            type:
+              const: exposure
+            experiment:
+              $ref: '#/components/schemas/Key'
+            variant:
+              $ref: '#/components/schemas/Key'
+    TrackEvent:
+      allOf:
+        - $ref: '#/components/schemas/EventBase'
+        - type: object
+          required: [type, name]
+          properties:
+            type:
+              const: track
+            name:
+              type: string
+              pattern: '^[A-Za-z0-9_.-]{1,64}$'
+            value:
+              type: number
+              description: Optional numeric value, e.g. revenue.
+            properties:
+              type: object
+              maxProperties: 50
+              description: Names and string values are valid Unicode without U+0000; see README.md#events.
+              propertyNames:
+                pattern: '^[^\x00]*$'
+              additionalProperties:
+                type: [string, number, boolean]
+                pattern: '^[^\x00]*$'
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable; clients fall back on the HTTP status for codes they do not know.
+        message:
+          type: string
+        params:
+          type: object
+        fields:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Error'
