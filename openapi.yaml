@@ -3,6 +3,9 @@ info:
   title: Tamiar SDK API
   version: 0.1.0
   description: The API that Tamiar SDKs call. Behavior and rules are in README.md.
+  license:
+    name: MIT
+    identifier: MIT
 servers:
   - url: https://sdk.tamiar.com
 security:
