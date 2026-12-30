@@ -44,7 +44,7 @@ The API assigns units to variants; SDKs get a unit's variants with [`POST /v1/as
 - An event's `unitId` cannot contain U+0000. SDKs SHOULD check this before queueing.
 - An optional track `value` is a JSON number. A nonzero `value` can have at most 40 significant digits (trailing mantissa zeros do not count), and its absolute value must be between `1e-308` and `1e308`, inclusive. Values beyond these limits are rejected.
 - A track event has at most 50 properties. Their names and string values MUST be valid Unicode (no lone surrogates) without U+0000; values are strings, booleans, or finite numbers. The API rejects a request whose JSON has invalid Unicode as a whole, so SDKs check this before queueing.
-- The reserved track event names are `signup`, `login`, `purchase`, `payment`, and `refund`. `payment` and `refund` MUST include a `value` greater than zero; the other reserved names have no additional validation rules. The API MUST reject a `payment` or `refund` that violates this rule with `event.invalid_reserved`.
+- The reserved track event names are `payment` (money received) and `refund` (money returned). They MUST include a `value` greater than zero, the amount. The API MUST reject one that violates this rule with `event.invalid_reserved`.
 - Events the API rejects are listed in the `202` response and MUST NOT be retried.
 
 ## Clients
